@@ -1,0 +1,188 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { runAnalysisQueue } from './lib/analysis'
+import { Ctx, type AppCtx, type NavParams, type Screen } from './lib/app'
+import { syncGames } from './lib/chesscom'
+import { getMeta, getSettings, recentGames, saveSettings } from './lib/db'
+import { DEFAULT_SETTINGS, type Settings } from './lib/types'
+import { Openings } from './screens/Openings'
+import { Review } from './screens/Review'
+import { SettingsScreen } from './screens/Settings'
+import { Tactics } from './screens/Tactics'
+import { Today } from './screens/Today'
+import { Trainer } from './screens/Trainer'
+
+const NAV: [Screen, string][] = [
+  ['today', 'Today'],
+  ['review', 'Game review'],
+  ['trainer', 'Mistake trainer'],
+  ['tactics', 'Tactics gym'],
+  ['openings', 'Opening lab'],
+  ['settings', 'Settings'],
+]
+
+function ago(ms: number) {
+  if (!ms) return 'never'
+  const m = Math.round((Date.now() - ms) / 60000)
+  if (m < 1) return 'just now'
+  if (m < 60) return `${m} min ago`
+  const h = Math.round(m / 60)
+  return h < 24 ? `${h} h ago` : `${Math.round(h / 24)} d ago`
+}
+
+export default function App() {
+  const [settings, setSettingsState] = useState<Settings>(DEFAULT_SETTINGS)
+  const [loaded, setLoaded] = useState(false)
+  const [screen, setScreen] = useState<Screen>('today')
+  const [params, setParams] = useState<NavParams>({})
+  const [version, setVersion] = useState(0)
+  const [syncing, setSyncing] = useState('')
+  const [lastSync, setLastSync] = useState(0)
+  const [error, setError] = useState('')
+  const [analysing, setAnalysing] = useState('')
+  const [, tick] = useState(0)
+  const analysisRun = useRef(0)
+  const syncBusy = useRef(false)
+
+  const bump = useCallback(() => setVersion((v) => v + 1), [])
+
+  const analysisBusy = useRef(false)
+  const analysisAgain = useRef<Settings | null>(null)
+
+  // One analysis loop at a time; a request while it runs restarts it once it finishes its current game.
+  const startAnalysis = useCallback(async (s: Settings) => {
+    if (analysisBusy.current) {
+      analysisAgain.current = s
+      analysisRun.current++
+      return
+    }
+    analysisBusy.current = true
+    try {
+      let next: Settings | null = s
+      while (next) {
+        const cur: Settings = next
+        analysisAgain.current = null
+        const run = ++analysisRun.current
+        const games = await recentGames(cur.timeClasses, cur.maxGames)
+        let lastIdx = -1
+        await runAnalysisQueue(
+          games,
+          cur.depth,
+          ({ gameIndex, total, ply, plies }) => {
+            if (gameIndex !== lastIdx) {
+              if (lastIdx >= 0) bump()
+              lastIdx = gameIndex
+            }
+            setAnalysing(`Analysing game ${gameIndex + 1} of ${total} (move ${Math.ceil(ply / 2)} of ${Math.ceil(plies / 2)})`)
+          },
+          () => run !== analysisRun.current,
+        )
+        next = analysisAgain.current
+      }
+    } catch (e) {
+      setError('Analysis stopped: ' + (e instanceof Error ? e.message : String(e)))
+    } finally {
+      analysisBusy.current = false
+      setAnalysing('')
+      bump()
+    }
+  }, [bump])
+
+  const doSync = useCallback(async (s: Settings) => {
+    if (syncBusy.current) return
+    syncBusy.current = true
+    setError('')
+    try {
+      const r = await syncGames(s, setSyncing)
+      setLastSync(Date.now())
+      if (r.added) bump()
+      startAnalysis(s)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+      setSyncing('')
+    } finally {
+      syncBusy.current = false
+    }
+  }, [bump, startAnalysis])
+
+  useEffect(() => {
+    ;(async () => {
+      const s = await getSettings()
+      setSettingsState(s)
+      setLastSync(await getMeta('lastSync', 0))
+      setLoaded(true)
+      doSync(s)
+    })()
+  }, [doSync])
+
+  // Auto-sync: poll while the page is open, and whenever you come back to the tab.
+  useEffect(() => {
+    if (!loaded) return
+    const id = setInterval(() => doSync(settings), settings.pollMinutes * 60000)
+    const onFocus = () => {
+      if (Date.now() - lastSync > 60000) doSync(settings)
+    }
+    window.addEventListener('focus', onFocus)
+    const t = setInterval(() => tick((x) => x + 1), 30000)
+    return () => {
+      clearInterval(id)
+      clearInterval(t)
+      window.removeEventListener('focus', onFocus)
+    }
+  }, [loaded, settings, lastSync, doSync])
+
+  const setSettings = useCallback(async (s: Settings) => {
+    await saveSettings(s)
+    setSettingsState(s)
+    doSync(s)
+  }, [doSync])
+
+  const go = useCallback((s: Screen, p: NavParams = {}) => {
+    setScreen(s)
+    setParams(p)
+    window.scrollTo(0, 0)
+  }, [])
+
+  const ctx: AppCtx = {
+    settings, setSettings, version, bump, go, params,
+    syncNow: () => doSync(settings), syncing, lastSync, error, analysing,
+  }
+
+  return (
+    <Ctx.Provider value={ctx}>
+      <div className="shell">
+        <nav className="side" aria-label="Main">
+          <div className="brand">Chess Coach</div>
+          {NAV.map(([id, label]) => (
+            <button key={id} className={'nav' + (screen === id ? ' active' : '')} onClick={() => go(id)}>
+              {label}
+            </button>
+          ))}
+          <div className="syncbox">
+            <div>chess.com: <strong>{settings.username || 'not set'}</strong></div>
+            <div>{syncing || `Last sync ${ago(lastSync)}`}</div>
+            {analysing && <div>{analysing}</div>}
+            {error && <div className="err">{error}</div>}
+            <button className="btn small" onClick={() => doSync(settings)} disabled={!!syncing}>
+              Sync now
+            </button>
+          </div>
+        </nav>
+        <main className="main">
+          {!loaded ? null : screen === 'today' ? (
+            <Today />
+          ) : screen === 'review' ? (
+            <Review />
+          ) : screen === 'trainer' ? (
+            <Trainer key={JSON.stringify(params)} />
+          ) : screen === 'tactics' ? (
+            <Tactics key={JSON.stringify(params)} />
+          ) : screen === 'openings' ? (
+            <Openings key={JSON.stringify(params)} />
+          ) : (
+            <SettingsScreen />
+          )}
+        </main>
+      </div>
+    </Ctx.Provider>
+  )
+}
