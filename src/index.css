@@ -26,6 +26,9 @@ td { padding: 9px 6px; border-bottom: 1px solid #ddd; vertical-align: top; }
 .muted { color: #666; }
 .small { font-size: 13px; }
 .strong { font-weight: 700; }
+.summary { display: grid; grid-template-columns: 140px 1fr; gap: 6px 16px; margin: 4px 0 12px; max-width: 900px; white-space: normal; }
+.summary dt { font-weight: 700; }
+.summary dd { margin: 0; }
 .mono { font-family: Menlo, Consolas, monospace; font-size: 13px; }
 .nowrap { white-space: nowrap; }
 .mt { margin-top: 24px; }

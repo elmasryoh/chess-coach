@@ -1,6 +1,7 @@
 import { Chess } from 'chess.js'
 import { db } from './db'
 import { engine, toWhitePov, whiteWin } from './engine'
+import { summarise } from './summary'
 import { allowedThemes, moveThemes, phaseOf, pieceName, uciToSan } from './tactics'
 import type { Analysis, Eval, Game, Moment, Ply, Severity, Theme } from './types'
 
@@ -156,6 +157,7 @@ export async function analyseGame(game: Game, depth: number, onPly?: (done: numb
     accuracy: Math.round(accuracy * 10) / 10,
     analysedAt: Date.now(),
   }
+  analysis.summary = summarise(game, analysis)
   await db.analyses.put(analysis)
   return analysis
 }
