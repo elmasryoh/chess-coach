@@ -7,6 +7,7 @@ import { DEFAULT_SETTINGS, type Settings } from './lib/types'
 import { Openings } from './screens/Openings'
 import { Review } from './screens/Review'
 import { SettingsScreen } from './screens/Settings'
+import { Welcome } from './screens/Welcome'
 import { Tactics } from './screens/Tactics'
 import { Today } from './screens/Today'
 import { Trainer } from './screens/Trainer'
@@ -110,13 +111,13 @@ export default function App() {
       setSettingsState(s)
       setLastSync(await getMeta('lastSync', 0))
       setLoaded(true)
-      doSync(s)
+      if (s.username) doSync(s)
     })()
   }, [doSync])
 
   // Auto-sync: poll while the page is open, and whenever you come back to the tab.
   useEffect(() => {
-    if (!loaded) return
+    if (!loaded || !settings.username) return
     const id = setInterval(() => doSync(settings), settings.pollMinutes * 60000)
     const onFocus = () => {
       if (Date.now() - lastSync > 60000) doSync(settings)
@@ -145,6 +146,16 @@ export default function App() {
   const ctx: AppCtx = {
     settings, setSettings, version, bump, go, params,
     syncNow: () => doSync(settings), syncing, lastSync, error, analysing,
+  }
+
+  if (loaded && !settings.username) {
+    return (
+      <Ctx.Provider value={ctx}>
+        <main className="main">
+          <Welcome />
+        </main>
+      </Ctx.Provider>
+    )
   }
 
   return (

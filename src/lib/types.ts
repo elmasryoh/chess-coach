@@ -115,7 +115,7 @@ export interface Settings {
 }
 
 export const DEFAULT_SETTINGS: Settings = {
-  username: 'elmasryo',
+  username: '', // asked for on first open
   timeClasses: ['blitz', 'rapid'],
   depth: 12,
   dailyMinutes: 20,

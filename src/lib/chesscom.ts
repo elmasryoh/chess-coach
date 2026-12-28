@@ -83,6 +83,15 @@ export interface SyncResult {
   lastGameEnd?: number
 }
 
+/** The account's exact username if it exists on chess.com, otherwise null. */
+export async function findPlayer(username: string): Promise<string | null> {
+  const res = await fetch(`${API}/player/${encodeURIComponent(username.trim().toLowerCase())}`, { headers: { Accept: 'application/json' } })
+  if (res.status === 404 || res.status === 410) return null
+  if (!res.ok) throw new Error(`chess.com returned ${res.status}`)
+  const p = (await res.json()) as { username?: string }
+  return p.username ?? username.trim()
+}
+
 /**
  * First sync walks back month by month until maxGames games of the chosen time classes are stored.
  * Later syncs only fetch the current month (and last month around a month change).
