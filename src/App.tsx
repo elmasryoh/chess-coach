@@ -5,16 +5,14 @@ import { syncGames } from './lib/chesscom'
 import { getMeta, getSettings, recentGames, saveSettings } from './lib/db'
 import { DEFAULT_SETTINGS, type Settings } from './lib/types'
 import { Openings } from './screens/Openings'
-import { Review } from './screens/Review'
 import { SettingsScreen } from './screens/Settings'
 import { Welcome } from './screens/Welcome'
 import { Tactics } from './screens/Tactics'
-import { Today } from './screens/Today'
+import { Home } from './screens/Home'
 import { Trainer } from './screens/Trainer'
 
 const NAV: [Screen, string][] = [
-  ['today', 'Today'],
-  ['review', 'Game review'],
+  ['home', 'Home'],
   ['trainer', 'Mistake trainer'],
   ['tactics', 'Tactics gym'],
   ['openings', 'Opening lab'],
@@ -33,7 +31,7 @@ function ago(ms: number) {
 export default function App() {
   const [settings, setSettingsState] = useState<Settings>(DEFAULT_SETTINGS)
   const [loaded, setLoaded] = useState(false)
-  const [screen, setScreen] = useState<Screen>('today')
+  const [screen, setScreen] = useState<Screen>('home')
   const [params, setParams] = useState<NavParams>({})
   const [version, setVersion] = useState(0)
   const [syncing, setSyncing] = useState('')
@@ -179,10 +177,8 @@ export default function App() {
           </div>
         </nav>
         <main className="main">
-          {!loaded ? null : screen === 'today' ? (
-            <Today />
-          ) : screen === 'review' ? (
-            <Review />
+          {!loaded ? null : screen === 'home' ? (
+            <Home />
           ) : screen === 'trainer' ? (
             <Trainer key={JSON.stringify(params)} />
           ) : screen === 'tactics' ? (

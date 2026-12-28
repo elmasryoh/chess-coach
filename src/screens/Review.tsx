@@ -27,7 +27,7 @@ export function Review() {
 
   return (
     <div>
-      <h1>Review of your last {count} games</h1>
+      <h2 className="pagehead">Your last {count} games</h2>
       <div className="row wrap">
         {COUNTS.map((n) => (
           <button key={n} className={'pill' + (n === count ? ' on' : '')} onClick={() => setCount(n)}>

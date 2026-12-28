@@ -170,7 +170,7 @@ export function PuzzleSession({ items, kind, onExit }: Props) {
   return (
     <div>
       <div className="row topbar">
-        <button className="btn ghost small" onClick={() => go('today')}>← Home</button>
+        <button className="btn ghost small" onClick={() => go('home')}>← Home</button>
         <button className="btn ghost small" onClick={onExit}>{kind === 'mistake' ? 'Mistake trainer' : 'Tactics gym'}</button>
       </div>
       <div className="puzzle">

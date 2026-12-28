@@ -114,7 +114,7 @@ function Drill({ line, onExit }: { line: DrillLine; onExit: () => void }) {
   return (
     <div>
       <div className="row topbar">
-        <button className="btn ghost small" onClick={() => go('today')}>← Home</button>
+        <button className="btn ghost small" onClick={() => go('home')}>← Home</button>
         <button className="btn ghost small" onClick={onExit}>Opening lab</button>
       </div>
       <div className="puzzle">
