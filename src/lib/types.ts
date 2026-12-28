@@ -80,6 +80,13 @@ export interface Analysis {
   moments: Moment[]
   accuracy: number // user's accuracy 0..100
   analysedAt: number
+  summary?: GameSummary // written once from the analysis and saved with it
+}
+
+export interface GameSummary {
+  version: number
+  headline: string // one line for the games table
+  sections: { label: string; text: string }[]
 }
 
 export type CardKind = 'mistake' | 'tactic' | 'opening'

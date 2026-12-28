@@ -1,4 +1,5 @@
 import { db } from './db'
+import { SUMMARY_VERSION, summarise } from './summary'
 import type { Analysis, Game, Moment, Phase, Theme } from './types'
 
 export interface GameWithAnalysis {
@@ -9,6 +10,15 @@ export interface GameWithAnalysis {
 export async function withAnalyses(games: Game[]): Promise<GameWithAnalysis[]> {
   const as = await db.analyses.bulkGet(games.map((g) => g.id))
   return games.map((game, i) => ({ game, analysis: as[i] ?? undefined }))
+}
+
+/** Writes and saves summaries for analysed games that have none yet (or an older version). Uses the saved analysis only. */
+export async function ensureSummaries(rows: GameWithAnalysis[]): Promise<GameWithAnalysis[]> {
+  const stale = rows.filter((r) => r.analysis && r.analysis.summary?.version !== SUMMARY_VERSION)
+  if (!stale.length) return rows
+  for (const r of stale) r.analysis = { ...r.analysis!, summary: summarise(r.game, r.analysis!) }
+  await db.analyses.bulkPut(stale.map((r) => r.analysis!))
+  return rows
 }
 
 export interface Report {
@@ -64,12 +74,6 @@ export function buildReport(rows: GameWithAnalysis[]): Report {
     timeTroubleShare: ms.length ? ms.filter((m) => m.timeTrouble).length / ms.length : 0,
     byPiece: [...pieceCount.entries()].map(([piece, count]) => ({ piece, count })).sort((a, b) => b.count - a.count),
   }
-}
-
-/** The single biggest swing against the user in a game. */
-export function turningPoint(a?: Analysis): Moment | undefined {
-  if (!a) return undefined
-  return userMistakes(a, 'inaccuracy').sort((x, y) => y.winLoss - x.winLoss)[0]
 }
 
 export function moveLabel(ply: number) {

@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useState } from 'react'
 import { useApp } from '../lib/app'
 import { recentGames } from '../lib/db'
-import { buildReport, moveLabel, turningPoint, userMistakes, withAnalyses, type GameWithAnalysis, type Report } from '../lib/stats'
+import { buildReport, ensureSummaries, moveLabel, userMistakes, withAnalyses, type GameWithAnalysis, type Report } from '../lib/stats'
 import { THEME_LABEL } from '../lib/types'
 
 const COUNTS = [10, 25, 50, 100]
@@ -17,7 +17,7 @@ export function Review() {
   useEffect(() => {
     ;(async () => {
       const classes = tc === 'all' ? settings.timeClasses : [tc]
-      const r = await withAnalyses(await recentGames(classes, count))
+      const r = await ensureSummaries(await withAnalyses(await recentGames(classes, count)))
       setRows(r)
       setReport(buildReport(r))
     })()
@@ -81,60 +81,68 @@ export function Review() {
                 <p className="muted small">Piece you err with most: {report.byPiece[0].piece} ({report.byPiece[0].count} times).</p>
               )}
             </section>
-            <section className="panel wide">
-              <h2>Games</h2>
-              <div className="scroll">
-                <table>
-                  <thead><tr><th>Date</th><th>Opponent</th><th>Opening</th><th>Result</th><th>Accuracy</th><th>Turning point</th><th /></tr></thead>
-                  <tbody>
-                    {rows.map(({ game, analysis }) => {
-                      const tp = turningPoint(analysis)
-                      const ms = userMistakes(analysis, 'inaccuracy')
-                      return (
-                        <Fragment key={game.id}>
-                          <tr>
-                            <td>{new Date(game.endTime * 1000).toLocaleDateString()}</td>
-                            <td>{game.oppName} ({game.oppRating})</td>
-                            <td className="small">{game.opening}</td>
-                            <td className={'res ' + game.result}>{game.result}</td>
-                            <td>{analysis ? analysis.accuracy.toFixed(0) : '…'}</td>
-                            <td className="small">
-                              {tp ? `${moveLabel(tp.ply)} ${tp.playedSan} (better ${tp.bestSan})` : analysis ? 'No big mistakes' : 'Analysing…'}
-                            </td>
-                            <td className="nowrap">
-                              {ms.length > 0 && (
-                                <button className="link" onClick={() => setOpen(open === game.id ? null : game.id)}>
-                                  {open === game.id ? 'Hide' : `${ms.length} ${ms.length === 1 ? 'error' : 'errors'}`}
-                                </button>
-                              )}{' '}
-                              <a href={game.url} target="_blank" rel="noreferrer">chess.com</a>
+          </div>
+          <section className="panel">
+            <h2>Games</h2>
+            <div className="scroll">
+              <table>
+                <thead><tr><th>Date</th><th>Opponent</th><th>Opening</th><th>Result</th><th>Accuracy</th><th>Summary</th><th /></tr></thead>
+                <tbody>
+                  {rows.map(({ game, analysis }) => {
+                    const ms = userMistakes(analysis, 'inaccuracy')
+                    return (
+                      <Fragment key={game.id}>
+                        <tr>
+                          <td>{new Date(game.endTime * 1000).toLocaleDateString()}</td>
+                          <td>{game.oppName} ({game.oppRating})</td>
+                          <td className="small">{game.opening}</td>
+                          <td className={'res ' + game.result}>{game.result}</td>
+                          <td>{analysis ? analysis.accuracy.toFixed(0) : '…'}</td>
+                          <td className="small">
+                            {analysis?.summary ? analysis.summary.headline : 'Analysing…'}
+                          </td>
+                          <td className="nowrap">
+                            {analysis?.summary && (
+                              <button className="link" onClick={() => setOpen(open === game.id ? null : game.id)}>
+                                {open === game.id ? 'Hide' : 'Read summary'}
+                              </button>
+                            )}{' '}
+                            <a href={game.url} target="_blank" rel="noreferrer">chess.com</a>
+                          </td>
+                        </tr>
+                        {open === game.id && (
+                          <tr className="detail">
+                            <td colSpan={7}>
+                              <dl className="summary">
+                                {analysis?.summary?.sections.map((sec) => (
+                                  <Fragment key={sec.label}>
+                                    <dt>{sec.label}</dt>
+                                    <dd>{sec.text}</dd>
+                                  </Fragment>
+                                ))}
+                              </dl>
+                              {ms.length > 0 && <div className="strong mt">Every error</div>}
+                              {ms.map((m) => (
+                                <div key={m.id} className="between mrow">
+                                  <span>
+                                    <strong>{moveLabel(m.ply)} {m.playedSan}</strong> {m.severity}
+                                    {m.timeTrouble ? ', in time trouble' : ''}. Better: {m.bestSan}.{' '}
+                                    <span className="muted">{m.themes.map((t) => THEME_LABEL[t]).join(', ')}</span>
+                                  </span>
+                                  <button className="link" onClick={() => go('trainer', { momentIds: [m.id] })}>Train this</button>
+                                </div>
+                              ))}
                             </td>
                           </tr>
-                          {open === game.id && (
-                            <tr className="detail">
-                              <td colSpan={7}>
-                                {ms.map((m) => (
-                                  <div key={m.id} className="between mrow">
-                                    <span>
-                                      <strong>{moveLabel(m.ply)} {m.playedSan}</strong> {m.severity}
-                                      {m.timeTrouble ? ', in time trouble' : ''}. Better: {m.bestSan}.{' '}
-                                      <span className="muted">{m.themes.map((t) => THEME_LABEL[t]).join(', ')}</span>
-                                    </span>
-                                    <button className="link" onClick={() => go('trainer', { momentIds: [m.id] })}>Train this</button>
-                                  </div>
-                                ))}
-                              </td>
-                            </tr>
-                          )}
-                        </Fragment>
-                      )
-                    })}
-                  </tbody>
-                </table>
-              </div>
-              {!rows.length && <p className="muted">No games yet. Check your username in Settings and press Sync now.</p>}
-            </section>
-          </div>
+                        )}
+                      </Fragment>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
+            {!rows.length && <p className="muted">No games yet. Check your username in Settings and press Sync now.</p>}
+          </section>
         </>
       )}
     </div>
