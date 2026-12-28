@@ -87,6 +87,38 @@ export async function aiWhy(m: Moment, facts: string[], rating?: number): Promis
   }
 }
 
+const PROFILE_SYSTEM = `You are a friendly, encouraging chess coach describing a club player's style to them.
+Write one paragraph of 5 to 10 short sentences, addressed to the player as "you".
+Rules:
+- Use only the facts given. Never invent games, moves, openings or numbers.
+- Be balanced and constructive: lead with what kind of player they are and where they shine, give at most two sentences on what to focus on, and end with how they can use their strengths to win more games.
+- Pitch it at the player's rating: plain words, no jargon such as "prophylaxis", "initiative" or "positional understanding".
+- No headings, lists, quotes or exclamation marks. Plain text only.`
+
+/** Claude writes the player profile from locally computed facts. */
+export async function aiProfile(facts: string[], rating?: number): Promise<AiResult> {
+  const apiKey = await getApiKey()
+  if (!apiKey) return { error: 'no-key' }
+  const client = new Anthropic({ apiKey, dangerouslyAllowBrowser: true })
+  try {
+    const response = await client.messages.create({
+      model: MODEL,
+      max_tokens: 1024,
+      output_config: { effort: 'low' },
+      system: PROFILE_SYSTEM,
+      messages: [{ role: 'user', content: [`Player rating: about ${rating ?? 900}.`, 'Facts:', ...facts.map((f) => `- ${f}`)].join('\n') }],
+    })
+    if (response.stop_reason === 'refusal') return { error: 'refused' }
+    const text = response.content
+      .flatMap((b) => (b.type === 'text' ? [b.text] : []))
+      .join(' ')
+      .trim()
+    return text ? { text, source: 'claude' } : { error: 'empty' }
+  } catch {
+    return { error: 'Could not reach Claude.' }
+  }
+}
+
 /** A one-off call to check that a pasted key works. */
 export async function testKey(key: string): Promise<string> {
   const client = new Anthropic({ apiKey: key.trim(), dangerouslyAllowBrowser: true })

@@ -1,7 +1,7 @@
 import { createContext, useContext } from 'react'
 import type { Settings } from './types'
 
-export type Screen = 'today' | 'review' | 'trainer' | 'tactics' | 'openings' | 'settings'
+export type Screen = 'home' | 'trainer' | 'tactics' | 'openings' | 'settings'
 
 export interface NavParams {
   /** Mistake trainer / tactics: train these moment ids in order. */
