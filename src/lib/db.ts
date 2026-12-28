@@ -33,7 +33,10 @@ export async function setMeta(key: string, value: unknown) {
 }
 
 export async function getSettings(): Promise<Settings> {
-  return { ...DEFAULT_SETTINGS, ...(await getMeta<Partial<Settings>>('settings', {})) }
+  const saved = await getMeta<Partial<Settings>>('settings', {})
+  // Someone who already synced but never pressed Save keeps the account they synced.
+  const username = saved.username || (await getMeta<string>('syncedUser', ''))
+  return { ...DEFAULT_SETTINGS, ...saved, username }
 }
 
 export async function saveSettings(s: Settings) {
