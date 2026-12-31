@@ -162,20 +162,35 @@ export async function analyseGame(game: Game, depth: number, onPly?: (done: numb
   return analysis
 }
 
-/** Analyse unanalysed games, newest first, until stopped. */
+/** Your newest games are analysed straight away; older ones only while you are not using the app. */
+export const PRIORITY_GAMES = 50
+
+/**
+ * Analyse unanalysed games, newest first, until stopped.
+ * Games past the newest PRIORITY_GAMES wait while canRunBackground() is false, so the engine stays free for training.
+ */
 export async function runAnalysisQueue(
   games: Game[],
   depth: number,
-  onProgress: (p: { gameIndex: number; total: number; done: number; ply: number; plies: number }) => void,
+  onProgress: (p: { gameIndex: number; total: number; done: number; ply: number; plies: number; waiting?: boolean }) => void,
   shouldStop: () => boolean,
+  canRunBackground: () => boolean = () => true,
 ) {
   const done = new Set(
     (await db.analyses.toArray()).filter((a) => a.version === ANALYSIS_VERSION && a.depth >= depth).map((a) => a.gameId),
   )
+  const rank = new Map(games.map((g, i) => [g.id, i]))
   const todo = games.filter((g) => !done.has(g.id))
   const already = games.length - todo.length // games already analysed and kept
   for (let gi = 0; gi < todo.length; gi++) {
     if (shouldStop()) return
+    if ((rank.get(todo[gi].id) ?? 0) >= PRIORITY_GAMES) {
+      while (!canRunBackground()) {
+        onProgress({ gameIndex: gi, total: todo.length, done: already, ply: 0, plies: 0, waiting: true })
+        await new Promise((r) => setTimeout(r, 2000))
+        if (shouldStop()) return
+      }
+    }
     try {
       await analyseGame(todo[gi], depth, (ply, plies) => onProgress({ gameIndex: gi, total: todo.length, done: already, ply, plies }))
     } catch (e) {

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { runAnalysisQueue } from './lib/analysis'
 import { Ctx, type AppCtx, type NavParams, type Screen } from './lib/app'
 import { syncGames } from './lib/chesscom'
+import { protectStorage } from './lib/storage'
 import { getMeta, getSettings, recentGames, saveSettings } from './lib/db'
 import { DEFAULT_SETTINGS, type Settings } from './lib/types'
 import { Openings } from './screens/Openings'
@@ -21,6 +22,8 @@ const NAV: [Screen, string][] = [
 
 // Automatic checks for new games: at most once a day. "Sync now" works any time.
 const AUTO_SYNC_MS = 24 * 60 * 60 * 1000
+// Older games are analysed only after this long without a click or key press (or while the tab is hidden).
+const IDLE_MS = 20 * 1000
 
 function ago(ms: number) {
   if (!ms) return 'never'
@@ -47,6 +50,7 @@ export default function App() {
 
   const bump = useCallback(() => setVersion((v) => v + 1), [])
 
+  const lastActivity = useRef(Date.now())
   const analysisBusy = useRef(false)
   const analysisAgain = useRef<Settings | null>(null)
 
@@ -69,14 +73,19 @@ export default function App() {
         await runAnalysisQueue(
           games,
           cur.depth,
-          ({ gameIndex, total, done, ply, plies }) => {
+          ({ gameIndex, total, done, ply, plies, waiting }) => {
             if (gameIndex !== lastIdx) {
               if (lastIdx >= 0) bump()
               lastIdx = gameIndex
             }
+            if (waiting) {
+              setAnalysing(`${done + gameIndex} of ${done + total} games analysed. Older games continue when you take a break.`)
+              return
+            }
             setAnalysing(`Analysing your games: ${done + gameIndex} of ${done + total} done (game ${done + gameIndex + 1}, move ${Math.ceil(ply / 2)} of ${Math.ceil(plies / 2)})`)
           },
           () => run !== analysisRun.current,
+          () => document.hidden || Date.now() - lastActivity.current > IDLE_MS,
         )
         next = analysisAgain.current
       }
@@ -107,8 +116,17 @@ export default function App() {
     }
   }, [bump, startAnalysis])
 
+  // Track activity so older games are only analysed while you are not using the app.
+  useEffect(() => {
+    const mark = () => (lastActivity.current = Date.now())
+    const events = ['pointerdown', 'keydown', 'wheel'] as const
+    events.forEach((e) => window.addEventListener(e, mark, { passive: true }))
+    return () => events.forEach((e) => window.removeEventListener(e, mark))
+  }, [])
+
   useEffect(() => {
     ;(async () => {
+      void protectStorage()
       const s = await getSettings()
       setSettingsState(s)
       const last = await getMeta('lastSync', 0)
