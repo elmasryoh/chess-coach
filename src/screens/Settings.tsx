@@ -91,10 +91,10 @@ export function SettingsScreen() {
           <input type="range" min={8} max={20} step={1} value={s.depth} onChange={(e) => setS({ ...s, depth: Number(e.target.value) })} />
           <span className="between muted small"><span>8 · faster</span><span>20 · deeper</span></span>
         </label>
-        <label>
-          Check chess.com for new games every (minutes)
-          <input type="number" min={1} max={60} value={s.pollMinutes} onChange={(e) => setS({ ...s, pollMinutes: Number(e.target.value) })} />
-        </label>
+        <p className="muted small">
+          New games are fetched from chess.com automatically once a day, or any time you press Sync now. Games that are
+          already analysed are kept; only new ones are analysed.
+        </p>
         <div className="row">
           <button className="btn" onClick={save}>Save</button>
           {note && <span className="muted">{note}</span>}

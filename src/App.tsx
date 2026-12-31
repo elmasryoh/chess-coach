@@ -19,6 +19,9 @@ const NAV: [Screen, string][] = [
   ['settings', 'Settings'],
 ]
 
+// Automatic checks for new games: at most once a day. "Sync now" works any time.
+const AUTO_SYNC_MS = 24 * 60 * 60 * 1000
+
 function ago(ms: number) {
   if (!ms) return 'never'
   const m = Math.round((Date.now() - ms) / 60000)
@@ -66,12 +69,12 @@ export default function App() {
         await runAnalysisQueue(
           games,
           cur.depth,
-          ({ gameIndex, total, ply, plies }) => {
+          ({ gameIndex, total, done, ply, plies }) => {
             if (gameIndex !== lastIdx) {
               if (lastIdx >= 0) bump()
               lastIdx = gameIndex
             }
-            setAnalysing(`Analysing game ${gameIndex + 1} of ${total} (move ${Math.ceil(ply / 2)} of ${Math.ceil(plies / 2)})`)
+            setAnalysing(`Analysing your games: ${done + gameIndex} of ${done + total} done (game ${done + gameIndex + 1}, move ${Math.ceil(ply / 2)} of ${Math.ceil(plies / 2)})`)
           },
           () => run !== analysisRun.current,
         )
@@ -86,7 +89,7 @@ export default function App() {
     }
   }, [bump])
 
-  const doSync = useCallback(async (s: Settings) => {
+  const doSync = useCallback(async (s: Settings, restartAnalysis = false) => {
     if (syncBusy.current) return
     syncBusy.current = true
     setError('')
@@ -94,7 +97,8 @@ export default function App() {
       const r = await syncGames(s, setSyncing)
       setLastSync(Date.now())
       if (r.added) bump()
-      startAnalysis(s)
+      // Restarting a running analysis only makes sense when there are new games (or new settings) to take in.
+      if (r.added || restartAnalysis || !analysisBusy.current) startAnalysis(s)
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
       setSyncing('')
@@ -107,19 +111,24 @@ export default function App() {
     ;(async () => {
       const s = await getSettings()
       setSettingsState(s)
-      setLastSync(await getMeta('lastSync', 0))
+      const last = await getMeta('lastSync', 0)
+      setLastSync(last)
       setLoaded(true)
-      if (s.username) doSync(s)
+      if (!s.username) return
+      // Check chess.com if the last check was over a day ago; otherwise just carry on with any unfinished analysis.
+      if (Date.now() - last >= AUTO_SYNC_MS) doSync(s)
+      else startAnalysis(s)
     })()
-  }, [doSync])
+  }, [doSync, startAnalysis])
 
-  // Auto-sync: poll while the page is open, and whenever you come back to the tab.
+  // Auto-sync: once a day, checked while the page is open and whenever you come back to the tab.
   useEffect(() => {
     if (!loaded || !settings.username) return
-    const id = setInterval(() => doSync(settings), settings.pollMinutes * 60000)
-    const onFocus = () => {
-      if (Date.now() - lastSync > 60000) doSync(settings)
+    const due = () => {
+      if (Date.now() - lastSync >= AUTO_SYNC_MS) doSync(settings)
     }
+    const id = setInterval(due, 30 * 60000)
+    const onFocus = due
     window.addEventListener('focus', onFocus)
     const t = setInterval(() => tick((x) => x + 1), 30000)
     return () => {
@@ -132,7 +141,7 @@ export default function App() {
   const setSettings = useCallback(async (s: Settings) => {
     await saveSettings(s)
     setSettingsState(s)
-    doSync(s)
+    doSync(s, true)
   }, [doSync])
 
   const go = useCallback((s: Screen, p: NavParams = {}) => {
