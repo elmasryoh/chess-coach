@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
 import { getApiKey, setApiKey, testKey } from '../lib/ai'
+import { PRIORITY_GAMES } from '../lib/analysis'
+import { isProtected, protectStorage, usedMb } from '../lib/storage'
 import { useApp } from '../lib/app'
 import { db, exportAll, importAll } from '../lib/db'
 import type { Settings, TimeClass } from '../lib/types'
@@ -7,15 +9,30 @@ import type { Settings, TimeClass } from '../lib/types'
 const CLASSES: TimeClass[] = ['bullet', 'blitz', 'rapid', 'daily']
 
 export function SettingsScreen() {
-  const { settings, setSettings, bump } = useApp()
+  const { settings, setSettings, bump, version } = useApp()
   const [s, setS] = useState<Settings>(settings)
   const [note, setNote] = useState('')
   const [key, setKey] = useState('')
   const [keyNote, setKeyNote] = useState('')
 
+  const [stored, setStored] = useState<{ games: number; analysed: number; protected: boolean; mb?: number } | null>(null)
+
   useEffect(() => {
     getApiKey().then(setKey)
   }, [])
+
+  useEffect(() => {
+    ;(async () => {
+      const [games, analysed, prot, mb] = await Promise.all([db.games.count(), db.analyses.count(), isProtected(), usedMb()])
+      setStored({ games, analysed, protected: prot, mb })
+    })()
+  }, [version])
+
+  async function protect() {
+    const ok = await protectStorage()
+    setStored((x) => (x ? { ...x, protected: ok } : x))
+    setNote(ok ? 'Your data is now protected.' : 'This browser declined. Keep a backup to be safe.')
+  }
 
   async function saveKey() {
     await setApiKey(key)
@@ -123,6 +140,25 @@ export function SettingsScreen() {
       </section>
       <section className="panel">
         <h2>Your data</h2>
+        {stored && (
+          <p>
+            Saved in this browser: <strong>{stored.games}</strong> games, <strong>{stored.analysed}</strong> analysed
+            {stored.mb !== undefined ? ` (${stored.mb} MB)` : ''}. Analysed games are kept, so only new games are analysed.
+            Your newest {PRIORITY_GAMES} are analysed straight away and older ones while you're not using the app.
+          </p>
+        )}
+        {stored && (
+          <p className={stored.protected ? 'muted' : ''}>
+            {stored.protected
+              ? 'Protected: the browser has agreed not to clear this data on its own.'
+              : 'Not protected yet: the browser may clear this data if space runs low or you stay away for a long time.'}{' '}
+            {!stored.protected && (
+              <button className="link" onClick={protect}>
+                Ask to protect it
+              </button>
+            )}
+          </p>
+        )}
         <p className="muted">Everything is stored in this browser only. Export a backup before clearing browser data or moving to another computer.</p>
         <div className="row wrap">
           <button className="btn ghost" onClick={doExport}>Export backup</button>
