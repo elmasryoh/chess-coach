@@ -166,17 +166,18 @@ export async function analyseGame(game: Game, depth: number, onPly?: (done: numb
 export async function runAnalysisQueue(
   games: Game[],
   depth: number,
-  onProgress: (p: { gameIndex: number; total: number; ply: number; plies: number }) => void,
+  onProgress: (p: { gameIndex: number; total: number; done: number; ply: number; plies: number }) => void,
   shouldStop: () => boolean,
 ) {
   const done = new Set(
     (await db.analyses.toArray()).filter((a) => a.version === ANALYSIS_VERSION && a.depth >= depth).map((a) => a.gameId),
   )
   const todo = games.filter((g) => !done.has(g.id))
+  const already = games.length - todo.length // games already analysed and kept
   for (let gi = 0; gi < todo.length; gi++) {
     if (shouldStop()) return
     try {
-      await analyseGame(todo[gi], depth, (ply, plies) => onProgress({ gameIndex: gi, total: todo.length, ply, plies }))
+      await analyseGame(todo[gi], depth, (ply, plies) => onProgress({ gameIndex: gi, total: todo.length, done: already, ply, plies }))
     } catch (e) {
       // A game the PGN parser cannot read (odd variants, broken PGN) is skipped, not fatal.
       console.warn('Skipping game', todo[gi].url, e)

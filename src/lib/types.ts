@@ -116,7 +116,6 @@ export interface Settings {
   timeClasses: TimeClass[]
   depth: number
   dailyMinutes: number
-  pollMinutes: number
   maxGames: number
   aiExplain: boolean
 }
@@ -126,7 +125,6 @@ export const DEFAULT_SETTINGS: Settings = {
   timeClasses: ['blitz', 'rapid'],
   depth: 12,
   dailyMinutes: 20,
-  pollMinutes: 5,
   maxGames: 200,
   aiExplain: false,
 }
